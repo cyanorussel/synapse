@@ -1,0 +1,47 @@
+---
+title: "Notes Before Graph"
+summary: "Build log: why the first shippable version of a knowledge graph is a
+          static notes site with no graph in it."
+type: post
+status: evergreen
+created: 2026-08-01
+updated: 2026-08-01
+tags: [build-log, knowledge-management]
+difficulty: 1
+---
+
+The appealing part of this project is the graph. Nodes, edges, a force
+simulation settling into something that looks like a mind. It is also the part
+that would have made the whole thing fail, if I had built it first.
+
+Here is the failure mode, and I have watched it happen to other people's sites.
+You build the graph. It is beautiful. It has eleven nodes. Eight of them are
+stubs, because writing notes is slower than writing a renderer and the renderer
+was more fun. A visitor clicks a node, lands on 200 words, and leaves. The graph
+was never the product; it was a second way to navigate a corpus that didn't
+exist yet.
+
+So phase one has no graph in it at all. It has:
+
+- MDX notes with validated frontmatter, where a missing field breaks the build
+  rather than rendering a half-broken page
+- Wikilinks resolved at build time, with backlinks derived by inverting the link
+  map — no hand-maintained "related notes" list, because those go stale silently
+- Dashed ghost links for notes that don't exist yet
+- A note page tuned for reading a thousand words on a phone
+
+The ghost links are the part I would defend hardest. A wikilink to something
+unwritten is not an error here; it renders as a dashed span and shows up in a
+list on the front page. Writing `[[dual-llm-pattern]]` inside a note about
+injection is how that note gets queued — the reference is created at the moment
+I notice the gap, not later when I remember it. The site's to-do list is a
+byproduct of writing rather than a separate document that rots.
+
+The test for this phase is not "does it work". It is: **is it pleasant to read
+before any of the interesting machinery exists?** The graph and the assistant
+are both multipliers on the corpus. Multipliers on nothing are nothing.
+
+Three notes so far — [[chunking-strategies]], [[mcp-transport-layer]], and
+[[indirect-prompt-injection]]. Enough to see that the linking model works and
+nowhere near enough to see whether the graph will. That is the next thing to
+find out, and it needs more writing, not more code.

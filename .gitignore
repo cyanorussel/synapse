@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+build/
+
+# Build artifacts derived from content/ — regenerated every build (design.md §3)
+.generated/
+
+.env
+.env.local
+.env*.local
+
+next-env.d.ts
+*.tsbuildinfo
+
+.DS_Store
+
+# Planning documents, kept local. Source comments reference design.md by
+# section; see the note at the top of README.md.
+design.md
+prompt.md

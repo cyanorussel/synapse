@@ -1,0 +1,112 @@
+---
+title: "Chunking Strategies for Retrieval"
+summary: "Fixed-size, recursive, semantic, and late chunking — and why the right
+          answer depends on what happens downstream of the embedder, not on the
+          embedder itself."
+type: technique
+status: growing
+created: 2026-03-14
+updated: 2026-07-02
+tags: [rag, preprocessing, embeddings, retrieval]
+difficulty: 2
+sources:
+  - title: "Late Chunking: Contextual Chunk Embeddings Using Long-Context Embedding Models (Günther et al., 2024)"
+    url: "https://arxiv.org/abs/2409.04701"
+  - title: "Anthropic — Introducing Contextual Retrieval"
+    url: "https://www.anthropic.com/news/contextual-retrieval"
+---
+
+Chunking is the decision you make before you know what questions you'll be
+asked. That is the whole difficulty. Every other retrieval knob can be tuned
+against a query set; chunk boundaries are frozen into the index at build time
+and everything downstream inherits them.
+
+## The four strategies worth knowing
+
+**Fixed-size.** Split every _N_ tokens with some overlap. It is the baseline for
+a reason: it is deterministic, trivially parallel, and produces uniform vectors,
+which keeps similarity scores comparable across the corpus. It also cuts
+sentences in half and separates a claim from its qualifier.
+
+**Recursive.** Split on a priority list of separators — paragraphs, then
+sentences, then words — falling through only when a piece is still too large.
+This is the sensible default for prose. On Markdown, use the heading hierarchy
+as the top separator: a section boundary is a real semantic boundary that the
+author already annotated for you.
+
+**Semantic.** Embed each sentence, then cut where consecutive sentence
+embeddings diverge past a threshold. It finds topic shifts that headings miss.
+It is also an embedding pass over every sentence in the corpus at build time,
+and the threshold is corpus-specific, so it needs tuning that most projects
+never do. Reach for it when documents have no structure to exploit.
+
+**Late chunking.** Run the whole document through a long-context embedding model
+first, then pool the token embeddings into chunk vectors afterwards. Each chunk
+vector is therefore conditioned on the full document, so a chunk that says "this
+approach fails under load" still carries what _this approach_ referred to.
+Late chunking needs an embedding model with a long context window and access to
+token-level output, which rules out most hosted embedding endpoints.
+
+Anthropic's contextual retrieval is the cheap version of the same idea from the
+other direction: instead of pooling embeddings, prepend a short generated
+description of where the chunk sits in the document, then embed the result. More
+tokens at index time, no special model requirement.
+
+## The part people get wrong
+
+The instinct is to tune chunk size against embedding quality — try 256, try 512,
+see which retrieves better. That measures the wrong thing, because retrieval
+quality is a property of the whole pipeline:
+
+- If a reranker sits between retrieval and generation, over-retrieving small
+  chunks is fine. The reranker sorts it out, and small chunks give it more
+  precise material to sort.
+- If retrieved chunks go straight into the prompt, chunk size _is_ context
+  budget. Small chunks fragment the argument; the model sees three disconnected
+  fragments of one paragraph and reasons over the gaps.
+- If the corpus is technical documentation, a chunk that severs a code block
+  from the sentence explaining it is worse than a chunk twice the ideal size.
+
+So: pick chunk size against the consumer, not the embedder.
+
+## What this site does
+
+~400 tokens on heading boundaries, ~50 tokens of overlap, chunk metadata
+carrying the heading path so a citation can say _which section_ it came from.
+Recursive-on-headings, in other words, with the structure the notes already
+have. No reranker yet — see the note on hybrid retrieval when it exists — so
+chunks are sized for a model reading them directly.
+
+Overlap is doing less work than it looks like it is. It exists so a sentence
+straddling a boundary appears whole in at least one chunk. It is not a substitute
+for context: two chunks overlapping by 50 tokens still each lack the other's 350.
+
+## Evaluation, briefly
+
+The only honest way to choose is to hold the rest of the pipeline fixed and
+measure retrieval recall against a set of question–passage pairs you wrote by
+hand. Twenty pairs is enough to catch a bad configuration. Generating those
+pairs with a model is fine for coverage but tends to produce questions
+suspiciously well-matched to the chunking you already have.
+
+## A note on trust
+
+Chunks retrieved from a corpus become part of a prompt, which means chunking is
+also part of your security boundary. If any document in the corpus can be
+written by someone other than you, retrieval is an injection vector — see
+[[indirect-prompt-injection]]. This corpus is single-author, which removes the
+threat but not the discipline.
+
+```ts
+// The shape that matters downstream: a chunk is not just text.
+interface Chunk {
+  slug: string;        // which note
+  headingPath: string; // "Chunking Strategies > The part people get wrong"
+  charStart: number;   // offsets into the note body, for citation mapping
+  charEnd: number;
+  text: string;
+}
+```
+
+Everything else in the pipeline can be swapped. Those offsets are what make a
+citation clickable, so they are the field to get right first.

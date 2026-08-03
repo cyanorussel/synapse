@@ -1,0 +1,102 @@
+---
+title: "MCP's Transport Layer"
+summary: "MCP is JSON-RPC 2.0 plus a lifecycle, carried over stdio or Streamable
+          HTTP. Almost everything confusing about it is a consequence of that
+          split, not of the protocol itself."
+type: concept
+status: growing
+created: 2026-04-08
+updated: 2026-06-19
+tags: [mcp, protocols, tooling, interop]
+difficulty: 2
+confidence: medium
+sources:
+  - title: "Model Context Protocol — Specification"
+    url: "https://modelcontextprotocol.io/specification"
+  - title: "JSON-RPC 2.0 Specification"
+    url: "https://www.jsonrpc.org/specification"
+---
+
+The Model Context Protocol is often described as "USB-C for AI tools", which
+tells you what it is for and nothing about what it is. What it is: JSON-RPC 2.0
+messages, a capability negotiation handshake, and two standard transports.
+
+## The message layer
+
+Every MCP message is a JSON-RPC 2.0 request, response, or notification.
+Requests carry an `id` and expect a reply; notifications carry no `id` and
+expect none. Errors come back as JSON-RPC error objects rather than transport
+errors, which is why a tool call that fails still looks like a successful HTTP
+exchange.
+
+The connection opens with an `initialize` request in which client and server
+exchange protocol version and capabilities, followed by an `initialized`
+notification. Capabilities are the extension mechanism: a server that doesn't
+advertise `resources` will not be asked for them. Read the handshake first when
+debugging — a surprising share of "MCP is broken" is a version or capability
+mismatch that the handshake already reported.
+
+## The two transports
+
+**stdio.** The client launches the server as a subprocess and speaks
+newline-delimited JSON over its stdin and stdout. There is no network, no port,
+no auth, and the process lifetime is the session lifetime. It is the right
+transport for anything running on the same machine as the client, and it is why
+so many MCP servers are a single script.
+
+The one rule that bites people: **the server must never write anything but
+protocol messages to stdout.** A stray `print()` or a library's startup banner
+corrupts the stream. Logs go to stderr.
+
+**Streamable HTTP.** A single HTTP endpoint that accepts POSTed JSON-RPC
+messages and replies with either a JSON response or a Server-Sent Events stream,
+the server's choice per request. An optional GET on the same endpoint opens a
+stream the server can push on. This replaced the earlier HTTP+SSE transport
+(two endpoints, one for POSTing and a separate SSE channel), which is why older
+tutorials describe a two-endpoint design that no longer matches the spec.
+
+Sessions are carried in an `Mcp-Session-Id` header issued by the server at
+initialization and echoed by the client thereafter. Later spec revisions also
+require clients to send the negotiated version in an `MCP-Protocol-Version`
+header on subsequent requests, so a server can detect a client that skipped the
+handshake.
+
+## Why the split matters
+
+The transport decides your security model, and nothing else in MCP does.
+
+A stdio server inherits the privileges of whoever launched it and is reachable
+only by that process. An HTTP server is reachable by anything that can route to
+it, which means it needs authorization — the spec builds on OAuth 2.1 for HTTP
+transports, with the server acting as a resource server and delegating to a
+separate authorization server.
+
+Two failure modes are worth naming because they are easy and common:
+
+- **A local HTTP server bound to `0.0.0.0`.** Now every device on the network
+  can call your tools. Bind to `127.0.0.1`.
+- **No `Origin` validation.** A browser page can POST to `localhost`, so a
+  server that doesn't check `Origin` is exposed to DNS rebinding. The spec calls
+  this out explicitly; implementations skip it constantly.
+
+## Where the real risk is
+
+Transport security is the easy half. The hard half is that MCP servers return
+_content_, and that content enters a model's context alongside the user's
+instructions. A server that reads issues, emails, or web pages is a channel for
+text written by someone who is not the user — which is exactly the setup in
+[[indirect-prompt-injection]]. Authenticating the transport does nothing about
+this: the server is authentic, and the payload is still hostile.
+
+Tool descriptions have the same property. They are model-visible text supplied
+by the server, so a compromised or malicious server can influence behaviour
+through descriptions alone, without ever returning a hostile result. See
+[[tool-schema-design]].
+
+## Confidence
+
+Medium, and specifically about version details. The message layer and the two
+transports are stable; the auth and header requirements have been revised across
+several dated spec revisions, and I have not re-read the latest one end to end.
+Check the specification before implementing against the header and OAuth
+details above — the shape is right, the specifics move.

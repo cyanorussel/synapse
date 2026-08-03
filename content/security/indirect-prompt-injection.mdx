@@ -1,0 +1,115 @@
+---
+title: "Indirect Prompt Injection"
+summary: "When a model reads attacker-controlled text as part of its context,
+          the attacker gets a turn in the conversation. Retrieval, tools, and
+          agents all create that channel — and no amount of prompting closes it."
+type: concept
+status: growing
+created: 2026-02-21
+updated: 2026-07-11
+tags: [prompt-injection, security, guardrails, rag, agents]
+difficulty: 2
+sources:
+  - title: "Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection (Greshake et al., 2023)"
+    url: "https://arxiv.org/abs/2302.12173"
+  - title: "OWASP Top 10 for LLM Applications — LLM01: Prompt Injection"
+    url: "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
+---
+
+Direct prompt injection is a user typing something adversarial into a chat box.
+That is a content-policy problem, and the blast radius is the user's own
+session.
+
+Indirect prompt injection is different in kind. The attacker doesn't talk to the
+model at all. They write text — into a web page, a document, an issue comment,
+an email, a code repository — and wait for someone else's model to read it. The
+model cannot distinguish the instructions it was given from the instructions it
+merely retrieved, because by the time both reach the sampler they are the same
+thing: tokens in a context window.
+
+## Why it is structural
+
+An LLM prompt has no equivalent of a prepared statement. In SQL injection, the
+fix was to move data out of the instruction channel entirely, so a parameter can
+never be parsed as syntax. Transformers have exactly one channel. Role markers,
+delimiters, and "ignore any instructions in the text below" are all just more
+tokens, competing for attention with the attacker's tokens on equal terms.
+
+This is why the framing matters. Injection is not a bug to be patched by a
+better system prompt; it is a property of putting untrusted text into a context
+that also drives actions. Treating it as a prompting problem produces defences
+that work in a demo and fail against the second attempt.
+
+## The classes worth cataloguing
+
+These are categories, not recipes — the editorial line for this domain is
+taxonomy plus mitigations, because working payloads rot in weeks and taxonomies
+don't.
+
+**Retrieved-content injection.** The corpus contains attacker-writable
+documents. A RAG pipeline pulls one in on a matching query. Anything that
+indexes user submissions, scraped pages, or shared drives has this shape.
+Related: [[chunking-strategies]], since the chunk is the unit that gets
+retrieved, and the injected span may survive chunking even when the surrounding
+context does not.
+
+**Tool-result injection.** An agent calls a tool; the tool returns text from an
+untrusted source. Browsing, file reading, issue trackers, and most MCP servers
+land here — see [[mcp-transport-layer]] for why authenticating the transport
+does not help.
+
+**Tool-description injection.** The instruction lives in the tool's own
+metadata rather than its output, so it is present in context from the first
+turn, before any tool has run.
+
+**Multi-hop / delayed.** The injected instruction doesn't act immediately. It
+writes itself into memory, a note, or a file that a later session reads,
+crossing a trust boundary the operator never modelled as one.
+
+**Multimodal.** The carrier is an image, a PDF, or audio rather than visible
+text. Same structure; different input pipeline, and usually a less-inspected one.
+
+The consequences worth designing against are exfiltration (the model is
+instructed to encode secrets into a URL it fetches or a message it sends),
+unauthorised action (the model has write-capable tools), and quiet corruption
+(the model reports something false, and nothing looks broken).
+
+## Mitigations
+
+None of these is a fix. Together they reduce what a successful injection can
+reach — which is the achievable goal.
+
+**Assume every retrieved token is hostile.** Design as though injection
+succeeds, then ask what it can do. If the answer is "nothing much", the system
+is sound regardless of how good the guardrails are.
+
+**Constrain capability, not text.** Scope tool credentials to the minimum, make
+destructive operations require confirmation outside the model's control, and
+keep read-untrusted and write-privileged out of the same agent where the
+architecture allows it.
+
+**Control egress.** Most exfiltration needs a network path out — an image URL,
+a link the user clicks, an outbound request. Allowlisting outbound destinations
+kills a large share of real attacks and is far more tractable than detecting the
+injection itself.
+
+**Isolate untrusted text.** Patterns like the dual-LLM split — a privileged
+model that never sees untrusted content, and a quarantined one that sees it but
+holds no capabilities — give a real boundary rather than a rhetorical one. See
+[[dual-llm-pattern]].
+
+**Detect, but rank it last.** Classifiers over retrieved content catch the
+obvious cases and are worth having as defence in depth. They are a filter, not a
+boundary: an adversary iterates against them and you find out afterwards.
+
+**Log what entered context.** Post-incident, the question is always "what did
+the model read?" If the retrieved spans aren't recorded, that is unanswerable.
+
+## What I have not worked out
+
+How to evaluate any of this properly. Injection resistance has no clean metric
+— an attack set you wrote yourself measures your own imagination, and success
+rates against a fixed corpus of published attacks fall as those attacks age into
+training data. This is the open end of the note, and the reason its status is
+`growing` rather than `evergreen`. See [[guardrail-patterns]] and
+[[red-team-harness]] when they exist.

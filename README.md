@@ -87,8 +87,22 @@ domain colours: one feeds JS, the other feeds CSS. Change both together.
 ## Configuration
 
 ```
-NEXT_PUBLIC_SITE_URL=https://example.com   # metadataBase, OG URLs, sitemap
+NEXT_PUBLIC_SITE_URL=https://example.com   # metadataBase, OG URLs, canonicals, sitemap
 ```
 
-Defaults to `http://localhost:3000`. Set it before deploying or the sitemap and
-OpenGraph URLs will point at localhost.
+The site origin resolves in this order:
+
+1. `NEXT_PUBLIC_SITE_URL` — set this once a custom domain exists.
+2. `VERCEL_PROJECT_PRODUCTION_URL` — injected by Vercel at build time. Nothing
+   needs configuring for a Vercel deploy to emit correct absolute URLs.
+3. `http://localhost:3000` for development.
+
+Step 2 uses the *production* domain rather than `VERCEL_URL`, so preview
+deployments still emit canonicals and sitemap entries pointing at production
+instead of advertising themselves to crawlers.
+
+## Deploying
+
+Vercel auto-detects the framework; no `vercel.json` is needed. Import the
+repository and deploy. Set `NEXT_PUBLIC_SITE_URL` only when a custom domain is
+attached.

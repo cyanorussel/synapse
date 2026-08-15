@@ -1,0 +1,111 @@
+---
+title: "Evidence Freshness, Replay, and Calibration"
+summary: "Why a benchmark score belongs to exact artifact bytes, and why replaying old attempts cannot replace a fresh blind calibration batch."
+type: concept
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [agents, benchmark-design, calibration, evaluation, reproducibility]
+difficulty: 2
+confidence: high
+sources:
+  - title: "SWE-bench: Can Language Models Resolve Real-world GitHub Issues?"
+    url: "https://openreview.net/forum?id=VTF8yNQM66"
+  - title: "SWE-bench Verified"
+    url: "https://www.openai.com/index/introducing-swe-bench-verified/"
+  - title: "Evaluation data contamination in LLMs"
+    url: "https://arxiv.org/abs/2411.03923"
+---
+
+An evaluation result is not attached to a task name. It is attached to the
+exact prompt, repository pin, test patch, fixtures, oracle, harness, verifier,
+and execution policy that produced it.
+
+Change any outcome-relevant component and the old score becomes historical
+evidence about a different instrument. It may still help debug the new one,
+but it cannot establish the current solve rate or false-positive rate.
+
+## A byte-bound receipt
+
+For each accepted run, record a receipt containing:
+
+- immutable repository revision
+- hashes for the public task, tests, reference, harness, fixtures, and oracle
+- expected testcase identities and count
+- runner and dependency versions
+- environment class and privilege level
+- attempt identifier, model configuration, and terminal classification
+
+This converts freshness from prose into a comparison. If the current hashes
+do not match the receipt, the result is stale by construction.
+
+Byte identity is necessary but not sufficient. A dependency service, base
+image, or execution policy can move without changing repository files. Pin or
+record every external input that can alter the judgment.
+
+## What invalidates evidence
+
+Any change that can alter what solutions pass requires new evidence. Common
+invalidators include:
+
+- changing a requirement, example, bound, or public spelling
+- adding or deleting a graded assertion
+- changing a fixture generator or seed
+- repairing the oracle or verifier
+- changing test selection, timeouts, permissions, or dependency installation
+- closing a false-positive hole exposed by an agent attempt
+
+Formatting-only changes may preserve outcomes, but the safe default is to
+regenerate the receipt and rerun cheap controls. The cost of an unnecessary
+control run is usually lower than the cost of publishing a score whose
+artifact identity cannot be reconstructed.
+
+## Replay and fresh calibration answer different questions
+
+Replay runs retained historical attempts against the current instrument. It
+answers: did the judgment of known solutions change, and did a repaired gate
+close the intended hole without rejecting known valid alternatives?
+
+Fresh calibration samples new attempts without exposure to the old failures or
+repairs. It answers: how frequently does the target population solve the task
+as it exists now?
+
+| Method | Reuses attempts | Best use | Cannot establish |
+|---|---:|---|---|
+| replay | yes | regression and gate-delta analysis | current blind solve rate |
+| fresh calibration | no | difficulty estimate for exact current artifacts | compatibility with every historical attempt |
+
+A repaired benchmark can score zero on every old attempt because the repair
+targets their shared shortcut. That is strong closure evidence and weak
+difficulty evidence. Conversely, a fresh batch can land in the desired solve
+band while a historical conforming solution is now rejected. That is a
+fairness regression hidden by the aggregate rate.
+
+## Freshness recovery sequence
+
+After a meaningful change:
+
+1. regenerate hashes and expected testcase identities
+2. run pristine and reference matrices from clean pins
+3. rerun every retained shortcut mutant and conforming variant
+4. replay prior attempts and explain every judgment change
+5. run a fresh blind batch when making a current difficulty claim
+6. publish the exact completed matrix and list unrun gates explicitly
+
+The last step matters. Local source tests do not imply container isolation,
+non-root execution, external-platform behavior, or fresh calibration. A useful
+report distinguishes completed evidence from pending evidence rather than
+compressing both into ready or not ready.
+
+## Contamination is a separate uncertainty
+
+Artifact freshness does not prove that a model has never encountered the task,
+repository, or related solution. Public benchmarks are inspectable and can
+enter training data. Fresh pins, prior-art research, private held-out cases,
+and new blind attempts reduce specific risks, but the final capability claim
+should remain narrower than the score.
+
+## Connection
+
+This is the temporal layer of [[adversarial-benchmark-validation]] and depends
+on receipts emitted by [[evaluation-harness-contracts]].

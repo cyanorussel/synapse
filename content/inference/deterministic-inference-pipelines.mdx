@@ -1,0 +1,112 @@
+---
+title: "Deterministic Inference Pipelines"
+summary: "A reproducibility model for seeded generation, topology-independent randomness, stable batching, canonical serialization, and honest limits."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [determinism, distributed-systems, inference, reproducibility, serving]
+difficulty: 3
+confidence: high
+sources:
+  - title: "PyTorch Reproducibility"
+    url: "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+  - title: "torch.use_deterministic_algorithms"
+    url: "https://docs.pytorch.org/docs/stable/generated/torch.use_deterministic_algorithms.html"
+---
+
+Setting one seed is not a reproducibility strategy. An inference request can
+still change when it lands in a different batch, worker, process, device,
+library version, hash-table order, or retry path.
+
+The useful target is conditional determinism: given a declared request,
+artifact set, runtime class, and execution policy, the system produces the same
+observable result or a precisely bounded equivalence class.
+
+## Define the reproducibility envelope
+
+Record the inputs that define an inference result:
+
+- model and tokenizer artifact digests
+- prompt or message bytes after canonical templating
+- decoding parameters and stop rules
+- request seed and algorithm/version identifier
+- numerical precision, device/runtime class, and kernel policy
+- batching, caching, adapter, and speculative-decoding policy versions
+
+Without this envelope, same request is underspecified. PyTorch explicitly notes
+that complete reproducibility is not guaranteed across releases, platforms, or
+CPU and GPU execution. Pinning the envelope makes the claim narrow enough to
+test.
+
+## Control every source of randomness
+
+Seed each library that can influence execution: language runtime RNG, NumPy,
+framework CPU and accelerator RNGs, sampling kernels, and custom extensions.
+Enable deterministic algorithms where available and fail loudly when an
+operation has no deterministic implementation in a mode that promises one.
+
+Also stabilize unordered inputs. Sort metadata keys, adapter lists, shard
+descriptors, and filesystem discoveries before they affect hashing,
+serialization, or work allocation. Hash randomization and iteration order can
+move a supposedly seeded pipeline onto a different path.
+
+Determinism can reduce performance. Treat it as an explicit serving mode or
+validation policy, measure the cost, and avoid implying that a best-effort
+fast path has bitwise guarantees.
+
+## Make randomness logical, not physical
+
+A distributed pipeline should not derive random streams only from worker rank
+or current batch position. Retries, elastic scaling, and dynamic batching then
+change which random numbers a request consumes.
+
+Derive a logical stream from stable identities such as:
+
+request identity + generation step + sample index + algorithm version
+
+The physical worker may change; the logical coordinate does not. This same
+principle lets a data loader resume across worker-count changes without
+rewinding or skipping samples.
+
+For stochastic generation, define whether identical seeds mean identical
+token streams only within the same batch shape or across arbitrary batching.
+The second guarantee is stronger and requires isolation from neighbors,
+stable tie-breaking, and kernels whose reduction order does not depend on
+batch composition.
+
+## Canonicalize state and output
+
+Canonical serialization makes equivalence machine-checkable. Sort map keys,
+normalize numeric encodings, record token IDs before presentation decoding,
+and hash the exact artifacts consumed. If multiple floating-point outputs are
+legitimate, publish tolerances and compare the public consequence rather than
+pretending byte identity exists.
+
+Caches need the same discipline. A cache key must include every input that can
+affect the result. A cache hit that ignores tokenizer revision, adapter digest,
+or decoding policy is deterministic corruption.
+
+## Validation matrix
+
+Test more than repeated calls in one process:
+
+| Variation | Expected invariant |
+|---|---|
+| process restart | same declared result |
+| request reordered among peers | request result unchanged |
+| batch size and neighbor lengths change | result matches the stated batching guarantee |
+| worker or rank changes | logical stream unchanged |
+| retry after partial progress | committed prefix is not duplicated or skipped |
+| metadata insertion order changes | canonical digest and behavior unchanged |
+| unsupported runtime or kernel | explicit refusal, not silent drift |
+
+A deterministic test should compare semantic artifacts as well as final text:
+token IDs, finish reason, usage counts, log probabilities when promised, cache
+identity, and trace decisions that select models or adapters.
+
+## Connection
+
+Durable state for these guarantees is covered by
+[[transactional-model-checkpoints]]. The evaluation side follows
+[[evaluation-harness-contracts]].

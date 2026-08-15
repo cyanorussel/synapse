@@ -1,0 +1,113 @@
+---
+title: "Prompts as Public Contracts"
+summary: "A specification method for agent tasks: make graded behavior explicit without leaking an implementation recipe or testing undocumented internals."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [agents, orchestration, prompt-engineering, specifications, testing]
+difficulty: 3
+confidence: high
+sources:
+  - title: "Building effective agents"
+    url: "https://www.anthropic.com/engineering/building-effective-agents"
+  - title: "Effective context engineering for AI agents"
+    url: "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+---
+
+A benchmark prompt is an API contract between the task author, the agent, the
+verifier, and the reviewer. Its job is not to make the solution obvious. Its
+job is to make every graded obligation discoverable while leaving legitimate
+implementation choices open.
+
+This is harder than writing a detailed prompt. More detail can improve
+fairness and simultaneously destroy difficulty if it becomes a line-by-line
+implementation recipe. Less detail can preserve difficulty by making correct
+solutions fail undocumented tests. The target is behavioral precision with
+structural freedom.
+
+## Four-party traceability
+
+For every graded criterion, maintain a private authoring row:
+
+| Criterion | Agent-visible source | Oracle behavior | Verifier witness |
+|---|---|---|---|
+| what must be true | exact prompt paragraph, public code, or worked example | how correctness is computed | which observable distinguishes good from bad |
+
+A criterion without an agent-visible source is a hidden requirement. A source
+without an oracle is aspirational prose. An oracle rule without a witness is
+ungraded complexity. A witness without a public criterion is a fairness bug.
+
+This ledger is especially useful for literal boundaries. If the verifier cares
+about less-than versus less-than-or-equal, a specific key name, normalization
+order, timeout unit, or fallback order, the public contract must settle it.
+Tests should not be the first place an agent learns the rule.
+
+## Specify outcomes, not the reference structure
+
+Good contracts name observable state transitions, ownership, error behavior,
+ordering guarantees, and resource limits. They avoid prescribing helper names,
+internal data structures, traversal shape, or call counts unless those are
+part of the real public interface.
+
+For example, prefer:
+
+> Resume produces the same next global batch after a worker-count change and
+> does not replay prefetched but uncommitted records.
+
+over:
+
+> Store these six counters in a dictionary, then use this loop to map them to
+> ranks.
+
+The first statement creates a behavioral cliff with multiple valid designs.
+The second advertises the reference implementation and can make a complex task
+mechanically easy.
+
+## Use examples to close ambiguity, not enumerate the solution
+
+A worked example is valuable at the sharpest boundary: an inclusive size
+limit, a tie, a zero-weight stream, an overlapping path, or a partial failure.
+It should demonstrate one decision rule completely.
+
+Avoid examples that expose every interacting rule in one small fixture. Agents
+can pattern-match the entire algorithm while the benchmark appears complex on
+paper. Keep examples local; let the implementation discover how public rules
+compose across modules and lifecycles.
+
+## Context engineering for long tasks
+
+Long-running agents need a compact stable brief plus discoverable evidence.
+Do not front-load every repository fact into the initial prompt. Separate:
+
+- invariant objective and acceptance criteria
+- repository orientation and exact entry points
+- commands that produce authoritative evidence
+- progress state that can be rewritten as work advances
+- optional references that the agent pulls when needed
+
+This keeps the prompt legible and reduces the chance that stale intermediate
+observations dominate the current task state. Durable findings belong in files
+or test output, not only in a growing conversation.
+
+## Prompt review checklist
+
+Before release, ask:
+
+1. Can every failing assertion point to a public sentence or public API fact?
+2. Are boundary operators, units, spellings, and fallback order exact?
+3. Does the prompt describe behavior without dictating the reference design?
+4. Do positive controls show legal alternatives, not only prohibited cases?
+5. Could a static fixture or hard-coded label satisfy the visible examples?
+6. Are setup, output paths, and completion criteria executable rather than
+   conversational?
+
+Prompt quality is ultimately validated by implementations. Shortcut mutants
+expose underspecification; conforming variants expose overconstraint; fresh
+agent attempts reveal solution leakage.
+
+## Connection
+
+This contract feeds [[evaluation-harness-contracts]] and is tested by
+[[adversarial-benchmark-validation]]. The execution loop lives in
+[[evidence-first-agent-debugging]].

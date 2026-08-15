@@ -28,9 +28,9 @@ export default function HomePage() {
           together.
         </h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-text-dim">
-          Retrieval, agent orchestration, protocols, evaluation, and AI security — as notes rather
-          than posts. Each one is a page you can read on its own and a node in a graph you can
-          navigate. Nothing here is finished; the maturity of every note is stated on it.
+          Retrieval, orchestration, inference, protocols, evaluation, and AI security — as notes
+          rather than posts. Each one is a page you can read on its own and a node in a graph you
+          can navigate. Nothing here is finished; the maturity of every note is stated on it.
         </p>
 
         <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 font-mono text-[0.6875rem] tracking-wide uppercase">

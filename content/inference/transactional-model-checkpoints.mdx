@@ -1,0 +1,102 @@
+---
+title: "Transactional Model Checkpoints"
+summary: "A commit protocol for distributed model state that survives partial writes, corruption, retries, and topology-changing resume."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [checkpoints, distributed-systems, inference, ml-infrastructure, reliability]
+difficulty: 3
+confidence: high
+sources:
+  - title: "Getting Started with Distributed Checkpoint"
+    url: "https://docs.pytorch.org/tutorials/recipes/distributed_checkpoint_recipe.html"
+  - title: "PyTorch Distributed Checkpoint API"
+    url: "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+---
+
+A directory full of tensor shards is not necessarily a checkpoint. If a reader
+can observe half the new generation, mismatched metadata, or a latest pointer
+published before durable content, recovery can silently load a state that
+never existed.
+
+Treat each checkpoint as a transaction with immutable generations and one
+small commit record.
+
+## Generation layout
+
+A generation contains:
+
+- immutable model and optimizer shards
+- durable progress state such as global step and committed data cursor
+- a canonical manifest listing every object, size, digest, logical identity,
+  format version, and required runtime metadata
+- a manifest digest used by the commit record
+
+Writers create a new opaque generation rather than mutating the currently
+committed one. Readers discover only generations named by a validated commit
+record, often a small latest pointer containing generation identity and
+manifest digest.
+
+## Commit protocol
+
+1. Allocate a new generation identity.
+2. Write all shards and metadata without changing the current pointer.
+3. Flush or finalize objects according to the storage durability model.
+4. Build a canonical manifest from the completed objects.
+5. Independently verify sizes, hashes, required keys, and cross-object
+   invariants.
+6. Publish the small commit record atomically.
+7. Retain the previous committed generation until the new one is known good.
+
+A crash before step six leaves garbage that can be collected but never loaded.
+A corrupt current generation should cause validation to fall back to an older
+committed generation or fail explicitly according to policy. It should never
+search for the newest-looking directory and hope.
+
+The manifest is part of the state machine. Validate the exact key names,
+relative-path containment, duplicate logical identities, shard counts, byte
+sizes, and cryptographic digests before allocating expensive model state or
+exposing the generation to serving.
+
+## Resume across a different topology
+
+PyTorch Distributed Checkpoint supports saving across multiple ranks and
+resharding at load time. Its load path operates in place: destination model and
+optimizer state must be allocated first so their current sharding describes
+the desired layout.
+
+Topology-independent recovery therefore separates logical identity from shard
+placement. Parameters, optimizer moments, data cursors, and RNG streams need
+canonical names that survive a 4-to-2 or 3-to-2 worker change.
+
+Validate recovery with more than tensor equality:
+
+- exact parameter reconstruction by canonical identity
+- optimizer moment ownership and one-step equivalence
+- no replay of prefetched but uncommitted work
+- the same next logical random streams after topology change
+- fallback from incomplete or corrupt generations
+- rejection of a commit record whose manifest digest does not match
+
+Materializing a full state on one process can be useful as an independent test
+oracle, but it should not be required by the production load path.
+
+## Serving and rollout uses
+
+The same pattern applies to model releases, adapter bundles, routing manifests,
+and prompt-template sets. Build immutable content, validate it, then flip one
+small pointer. Readers either observe the old complete release or the new
+complete release.
+
+For a serving rollout, include compatibility constraints in the manifest:
+tokenizer digest, architecture, quantization format, adapter base-model digest,
+minimum runtime version, and any kernel requirements. Transactional publication
+prevents partial state; compatibility validation prevents complete but unusable
+state.
+
+## Connection
+
+Topology-independent random streams are described in
+[[deterministic-inference-pipelines]]. Artifact receipts and post-change
+validation follow [[evidence-freshness-and-replay]].

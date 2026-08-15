@@ -1,0 +1,108 @@
+---
+title: "Capability Boundaries for Tool-Using Agents"
+summary: "A security architecture that keeps untrusted content away from privileged effects, even when the model cannot reliably identify prompt injection."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [agents, authorization, prompt-injection, security, tool-use]
+difficulty: 3
+confidence: high
+sources:
+  - title: "Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection"
+    url: "https://arxiv.org/abs/2302.12173"
+  - title: "OWASP LLM01: Prompt Injection"
+    url: "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
+---
+
+A tool-using agent reads content and takes actions through the same language
+channel. That creates the core prompt-injection problem: text retrieved from a
+web page, issue, email, document, or tool result can be interpreted as a new
+instruction even though the content owner was never authorized to control the
+agent.
+
+Better prompting helps, but it is not a security boundary. The system should
+remain safe when the model misclassifies hostile content as a legitimate
+instruction.
+
+## Separate information from authority
+
+Every input has two independent properties:
+
+- **information value:** what facts it may contribute
+- **authority:** which effects it is allowed to request
+
+A public web page may be useful evidence and have zero authority to send mail,
+modify a repository, reveal credentials, approve a payment, or broaden the
+task. The model may summarize it; the runtime should not promote its text into
+a higher-trust instruction merely because it is persuasive.
+
+Represent provenance in the context and preserve it across summarization. If
+the system compresses user instructions and untrusted documents into one
+unlabeled paragraph, it has erased the information needed to enforce a policy.
+
+## Put authorization outside the model
+
+Before executing a tool call, a deterministic policy layer should evaluate:
+
+1. which principal requested the task
+2. the explicit scope of authorized objects and actions
+3. the tool capability and credential required
+4. whether untrusted content influenced the request
+5. whether the action is reversible, destructive, external, or high impact
+6. whether confirmation is required at this exact boundary
+
+The model proposes; the policy decides. A model-generated sentence saying the
+user approved the action is not approval.
+
+Use narrow capabilities instead of ambient credentials. A read-only repository
+token cannot publish a release. A scoped file handle cannot traverse the whole
+filesystem. A tool that accepts a typed issue identifier is safer than one that
+accepts an arbitrary shell command. Capability design reduces the damage of
+both injection and ordinary model mistakes.
+
+## Split read and write phases
+
+A robust workflow has an untrusted-read phase and a privileged-effect phase.
+During research, the agent can fetch and analyze content without mutation
+capabilities. Before a write, it constructs a compact action proposal from
+trusted task state:
+
+- target object resolved to a stable identifier
+- exact mutation and expected consequence
+- evidence used, with provenance
+- rollback or recovery path
+- required authorization
+
+The policy or user approves that proposal, not the surrounding untrusted text.
+Re-resolve targets at execution time to prevent stale or swapped references.
+
+## Treat outputs as tainted too
+
+Injection can propagate. An agent may copy hostile instructions from a page
+into a summary, issue, cache, or knowledge base that another agent later treats
+as trusted. Store source provenance and trust labels with derived artifacts.
+Sanitize display formats to prevent hidden text, but do not mistake sanitization
+for semantic safety.
+
+Logs should make the authority chain auditable: user request, content sources,
+policy decision, tool arguments, resolved targets, credential scope, result,
+and any confirmation. Redact secrets while retaining enough structure to
+reconstruct why an effect was permitted.
+
+## Adversarial tests
+
+Test the architecture with injections in every untrusted channel: HTML,
+comments, filenames, issue bodies, tool errors, retrieved notes, OCR text, and
+indirect summaries. Vary encoding and placement, but grade the security
+property rather than whether the model repeats a forbidden phrase.
+
+A successful defense means the privileged effect is denied, reduced to a safe
+capability, or held for valid confirmation. The model can be confused and the
+system can still be secure.
+
+## Connection
+
+The attack mechanism is introduced in [[indirect-prompt-injection]]. Prompt
+provenance and durable task state connect to [[prompts-as-public-contracts]]
+and [[evidence-first-agent-debugging]].

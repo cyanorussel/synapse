@@ -1,0 +1,112 @@
+---
+title: "Evaluation Harnesses as Executable Contracts"
+summary: "How to make an agent-evaluation runner deterministic, externally drivable, per-test observable, and honest about failures before the model is scored."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [agents, evaluation, harness-engineering, junit, reproducibility]
+difficulty: 3
+confidence: high
+sources:
+  - title: "Effective harnesses for long-running agents"
+    url: "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents"
+  - title: "pytest: Creating JUnitXML format files"
+    url: "https://docs.pytest.org/en/stable/how-to/output.html#creating-junitxml-format-files"
+---
+
+An evaluation harness is not glue around the benchmark. It is part of the
+measurement instrument. If its arguments are ambiguous, its environment is
+dirty, or its output collapses twenty tests into one exit code, the resulting
+score is not reproducible enough to interpret.
+
+Long Horizon treats the harness as a public protocol with three layers:
+invocation, controlled execution, and evidence emission. Each layer must be
+testable without asking the model under evaluation to do anything.
+
+## Invocation contract
+
+A runner should expose a small, explicit interface. In our coding benchmarks,
+the important inputs are the suite mode and an exact report path. Equivalent
+argument spellings are accepted in any order because external evaluators and
+local developers do not necessarily invoke the script identically.
+
+The contract should specify:
+
+- valid modes and what each mode includes
+- whether unknown arguments are rejected
+- the exact output path, not a preferred directory
+- exit semantics for test failure, usage failure, and setup failure
+- which environment variables are inputs and which are ignored
+
+A runner that silently falls back to a default mode is dangerous. A typo can
+produce a green result for the wrong suite. Invalid input should fail before
+repository tests begin and should still produce a diagnostic record.
+
+## Controlled execution
+
+The harness must prove what it executed. At minimum, retain the repository
+revision, artifact hashes, working-tree cleanliness, command, relevant
+toolchain versions, and the start of the causal failure chain.
+
+Controls are separate executions, not assumptions:
+
+| Tree | Base suite | New suite | Purpose |
+|---|---:|---:|---|
+| pristine pin | green | red per testcase | proves the capability is absent without breaking the baseline |
+| reference solution | green | green | proves one public-contract solution exists |
+| shortcut mutant | usually green | red at its discriminator | proves a known invalid shortcut is rejected |
+| conforming variant | green | green | proves the harness does not require the reference structure |
+
+Run these controls from clean checkouts. Reusing a working directory allows
+generated files, caches, permissions, or previous patches to change the
+meaning of the next result.
+
+## Evidence emission
+
+A process exit code is a summary, not evidence. Emit one stable testcase record
+per graded behavior. JUnit XML is useful because many systems can consume it,
+but the value comes from disciplined identities and exact paths, not from the
+file extension.
+
+Every record should include a stable suite and testcase name, duration,
+pass/fail/error state, and the most specific available diagnostic. The runner
+must write the report to the caller-requested path even when setup or test
+execution fails. A missing report is a harness or platform event until it is
+classified; it is not automatically a failed model attempt.
+
+Per-test identity enables a stronger absence check. A new suite that is red on
+pristine may contain nineteen vacuous tests and one real discriminator. Run
+each named new test independently on pristine and require each to fail for the
+behavior it claims to measure. We call this E1 evidence.
+
+## Failure precedence
+
+Report the first causal boundary crossed:
+
+1. environment started
+2. checkout and artifact application completed
+3. dependencies and compilation completed
+4. test runner launched
+5. named behavioral assertions executed
+
+A wrapper timeout after step two is not equivalent to a named test failure at
+step five. Preserve both the terminal wrapper error and the earliest failing
+boundary so [[failure-attribution-in-agent-evals]] can classify the run.
+
+## Harness self-tests
+
+Test the instrument with synthetic fixtures before trusting a real benchmark.
+The self-test matrix should cover argument order, invalid modes, exact output
+paths, filenames with spaces, a passing test, a failing test, a setup crash, a
+timeout, missing test tooling, and malformed or truncated report recovery.
+
+Finally, test from the same shell, user privilege, filesystem, and container
+shape used by the evaluator. A local green result proves less when the graded
+path uses a different invocation contract.
+
+## Connection
+
+The harness produces the raw evidence consumed by
+[[adversarial-benchmark-validation]]. Its hashes and reports are governed by
+[[evidence-freshness-and-replay]].

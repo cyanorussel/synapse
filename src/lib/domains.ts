@@ -36,6 +36,11 @@ export const DOMAINS = {
     color: "#d18ce6",
     blurb: "Benchmarks, LLM-as-judge, eval harnesses, metric design.",
   },
+  inference: {
+    label: "Inference",
+    color: "#e69f4d",
+    blurb: "Serving, determinism, batching, checkpoints, and resource control.",
+  },
   papers: {
     label: "Papers",
     color: "#e6c84d",

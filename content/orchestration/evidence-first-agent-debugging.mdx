@@ -1,0 +1,103 @@
+---
+title: "Evidence-First Debugging for Coding Agents"
+summary: "A long-running agent loop that preserves causal evidence, tests the smallest useful hypothesis, and never confuses motion with progress."
+type: technique
+status: growing
+created: 2026-08-15
+updated: 2026-08-15
+tags: [agents, debugging, orchestration, software-engineering, tool-use]
+difficulty: 2
+confidence: high
+sources:
+  - title: "Effective harnesses for long-running agents"
+    url: "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents"
+  - title: "Building effective agents"
+    url: "https://www.anthropic.com/engineering/building-effective-agents"
+---
+
+Coding agents become unreliable when they optimize for activity: broad edits,
+repeated full-suite runs, speculative dependency changes, and confident status
+summaries with no stable evidence. A better loop treats every action as an
+experiment with a predicted observation.
+
+## The loop
+
+1. **Orient.** Confirm repository, branch, revision, dirty state, task contract,
+   and the authoritative command for the current gate.
+2. **Observe.** Capture the smallest complete failure: exact command, exit code,
+   named testcase or compiler diagnostic, and relevant environment state.
+3. **Classify.** Decide whether the first failed boundary is semantic,
+   integration, harness, or platform. Use unknown when evidence is missing.
+4. **Hypothesize.** State one falsifiable cause and what would differ if it were
+   wrong.
+5. **Probe.** Run the cheapest test that discriminates the hypothesis. Prefer a
+   focused testcase, pristine/reference comparison, or minimal reproducer.
+6. **Change.** Make the narrowest coherent edit that addresses the cause while
+   preserving the public contract.
+7. **Verify outward.** Re-run the focused discriminator, affected suite, base
+   suite, adversarial cases, and clean-room path in that order.
+8. **Record.** Write the result, remaining uncertainty, and next command to a
+   durable file or machine-readable report.
+
+The loop can repeat for hours without losing orientation because the state is
+outside the conversation and every pass ends with a new piece of evidence.
+
+## Start at the first causal failure
+
+The last error is often a wrapper consequence. A missing report can trigger a
+parser exception; a sandbox startup failure can surface as a timeout; a
+compiler error can make every behavioral testcase appear absent.
+
+Reconstruct the boundary sequence:
+
+environment → checkout → patch → dependencies → compile → test launch → assertion
+
+Diagnose the first boundary that did not complete. Do not weaken a behavioral
+test because the environment never launched it, and do not raise a timeout to
+hide deterministic deadlock evidence.
+
+## Separate control planes from task code
+
+The agent should know which files define the product and which define the
+measurement. Changes to prompts, tests, fixtures, oracles, harnesses, and
+verifiers alter the instrument and require broader revalidation. Product-code
+changes usually preserve the instrument and can be checked against it.
+
+This boundary also prevents accidental scope expansion. A task-local failure
+does not authorize edits to shared guides, global configuration, or adjacent
+projects merely because they are convenient.
+
+## Choose tests by information gain
+
+The best next command is not always the shortest command. It is the command
+that most reduces uncertainty per unit cost.
+
+Examples:
+
+- run pristine and reference with the same compiler diagnostic to distinguish
+  a baseline wall from an attempt-specific integration error
+- run one named testcase to see whether a twenty-test red suite has a real
+  discriminator
+- use a conforming variant to test whether an assertion encodes an internal
+  reference choice
+- run outside a restricted sandbox only after evidence points to process or
+  filesystem isolation
+
+Broad reruns are valuable after the cause is understood. Before that, they
+often reproduce the same ambiguity more slowly.
+
+## Completion is an evidence statement
+
+A strong handoff says exactly what changed, which gates ran, what they observed,
+and what remains unrun. It does not convert local tests into Docker evidence or
+historical replay into fresh calibration.
+
+If a required gate is blocked, preserve the last good state and name the
+blocking boundary. Stopping with a reproducible unknown is more useful than
+manufacturing a green status from a different command.
+
+## Connection
+
+The classification step uses [[failure-attribution-in-agent-evals]]. The
+verification fan-out uses [[adversarial-benchmark-validation]], and instrument
+changes invoke [[evidence-freshness-and-replay]].

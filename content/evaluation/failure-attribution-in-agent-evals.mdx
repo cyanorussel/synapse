@@ -1,0 +1,114 @@
+---
+title: "Failure Attribution in Long-Horizon Agent Evaluations"
+summary: "A practical taxonomy for separating model reasoning failures from compilation walls, harness defects, and evaluation infrastructure outages."
+type: technique
+status: growing
+created: 2026-08-14
+updated: 2026-08-14
+tags: [agents, debugging, evaluation, infrastructure, reproducibility]
+difficulty: 2
+confidence: high
+sources:
+  - title: "Measuring AI Ability to Complete Long Software Tasks"
+    url: "https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/"
+  - title: "SWE-bench: Can Language Models Resolve Real-world GitHub Issues?"
+    url: "https://openreview.net/forum?id=VTF8yNQM66"
+---
+
+Long-horizon evaluations fail in more places than the model's reasoning. A run
+can be red because the proposed change is wrong, because the repository cannot
+compile at the pin, because the harness never reached the tests, or because the
+execution platform failed to start. Treating every nonzero exit as a model
+failure makes the score easy to compute and hard to interpret.
+
+This note records the failure taxonomy I use in Long Horizon.
+
+## Four classes
+
+### Semantic model failure
+
+The environment reaches the intended tests and they report that a public
+behavior is missing or wrong. Examples include lost errors, invalid state
+transitions, incomplete lifecycle handling, or a regression in the base suite.
+
+This is the only class that directly supports a claim about the attempted
+solution's semantics.
+
+### Compile or integration wall
+
+The attempt cannot integrate with the pinned repository: a method does not
+exist, a generic bound is unsatisfied, an example no longer compiles, or the
+patch assumes a different dependency revision.
+
+This can be a genuine model failure when the attempt introduced the error. It is
+not a semantic failure of the requested capability, and it should be reported
+separately because the behavioral tests never ran.
+
+If the same compiler error occurs on pristine and reference trees, it is more
+likely a baseline or packaging wall than evidence about the model attempt.
+
+### Harness or contract failure
+
+The runner violates the evaluation contract: it writes no JUnit file, writes to
+the wrong path, merges testcases into one opaque result, parses arguments
+incorrectly, or exits before launching the repository tests.
+
+This is a benchmark defect until proven otherwise. Counting it against the
+model rewards brittle infrastructure.
+
+### Platform or environment failure
+
+The sandbox cannot start, a filesystem mapping is denied, the job times out
+before the harness begins, the container runtime is unavailable, or an external
+service fails independently of the patch.
+
+The run is uninformative about task difficulty. It should be discounted and
+rerun, not converted into a zero.
+
+## Evidence needed to classify a run
+
+| Observation | Likely class | Minimum follow-up |
+|---|---|---|
+| named behavioral testcase fails after tests launch | semantic | inspect the public behavior and base regressions |
+| compiler diagnostic points only into the attempted patch | integration | confirm pristine and reference still compile |
+| identical compiler failure on pristine and reference | baseline or packaging | reproduce from a clean pin |
+| no named testcase and missing or truncated JUnit | harness or platform | inspect runner startup and process boundary |
+| environment startup timeout before checkout or harness | platform | rerun or discount; do not infer difficulty |
+| one repeated gate dominates many unrelated attempts | suspicious gate or shared wall | audit the contract and minimize a conforming variant |
+
+The point is not to automate judgment away. It is to require the evidence that
+makes a judgment falsifiable.
+
+## Why this matters more as tasks get longer
+
+METR's task-completion time-horizon work measures the length of tasks that
+models can complete at a specified reliability. As evaluation episodes grow,
+there are more opportunities for non-model systems to fail: dependency setup,
+tool calls, file operations, compilers, test runners, and sandboxes. The longer
+the chain, the more damaging it is to use final exit status as the only label.
+
+The same issue affects benchmark calibration. A nominal zero-of-ten batch may
+mean ten semantic failures. It may also mean nine environment startup failures
+and one real attempt. Those results should not produce the same update about
+model capability.
+
+## Practical run record
+
+For each attempt, retain at least:
+
+- whether checkout, patch application, compilation, and test launch occurred
+- the exact pinned repository revision and artifact hashes
+- per-test names and outcomes
+- base-suite regressions
+- the first causal error rather than only the final wrapper exception
+- whether pristine and reference controls saw the same failure
+- the classification and the evidence used to assign it
+
+If the evidence is missing, the correct label is `unknown`, not `model failure`.
+
+## Connection
+
+Failure attribution is a prerequisite for [[adversarial-benchmark-validation]].
+A shortcut mutant killed by a sandbox crash has not been behaviorally killed.
+A conforming variant rejected by a harness defect has not demonstrated
+overconstraint. Both require the intended tests to execute.

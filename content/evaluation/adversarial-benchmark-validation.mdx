@@ -1,0 +1,124 @@
+---
+title: "Adversarial Validation for Coding-Agent Benchmarks"
+summary: "A four-sided evidence model that tests pristine code, a reference solution, shortcut mutants, and valid alternative implementations."
+type: technique
+status: growing
+created: 2026-08-14
+updated: 2026-08-14
+tags: [agents, benchmark-design, evaluation, mutation-testing, reproducibility]
+difficulty: 3
+confidence: high
+sources:
+  - title: "SWE-bench: Can Language Models Resolve Real-world GitHub Issues?"
+    url: "https://github.com/swe-bench/SWE-bench"
+  - title: "Introducing SWE-bench Verified"
+    url: "https://openai.com/index/introducing-swe-bench-verified/"
+  - title: "Evaluation data contamination in LLMs: how do we measure it and when does it matter?"
+    url: "https://arxiv.org/abs/2411.03923"
+---
+
+A benchmark test can be perfectly deterministic and still be wrong. It may pass
+on code that does not implement the requested behavior, or fail on a correct
+implementation that differs from the author's reference. Coding-agent
+evaluation therefore has two adversarial problems:
+
+1. false positives: shortcuts that receive credit
+2. false negatives: valid solutions that the rubric rejects
+
+Long Horizon treats both as executable hypotheses. The method is a four-sided
+evidence ledger rather than a reference-only test suite.
+
+## The four sides
+
+| Evidence subject | Required outcome | What it establishes |
+|---|---|---|
+| pristine repository | every new test fails individually | the test detects a real missing capability |
+| reference solution | new and relevant base tests pass | the public task is solvable without regression |
+| shortcut mutant | fails at its intended discriminator | a known gaming strategy does not receive credit |
+| conforming variant | passes | the suite does not mandate one hidden implementation |
+
+No side substitutes for another. A green reference proves existence, not
+fairness. A red pristine suite proves separation only at suite level unless each
+test is checked independently. Killing shortcuts does not prove that any model
+can solve the task. Accepting variants does not prove the test suite catches bad
+solutions.
+
+## Individual pristine failure
+
+If a suite contains twenty new tests and exits nonzero on pristine code, one
+test may be doing all the work while nineteen pass vacuously. Long Horizon's E1
+check executes every named testcase separately and records its identity in
+JUnit. Each case must be red on pristine and green with the reference.
+
+This forces every graded assertion to justify its place. It also makes failures
+diagnosable: a model run can be described by public behaviors rather than a
+single opaque suite exit.
+
+## Shortcut mutants
+
+A shortcut mutant is the smallest coherent implementation that should fail. It
+is not random damage. Each mutant represents a plausible misunderstanding or a
+way to game the rubric:
+
+- handling the happy path but dropping cleanup errors
+- mutating global state and restoring it before the assertion
+- supporting direct inputs but not transitive resources
+- accepting only one path spelling
+- hard-coding a fixture identity
+- implementing output shape without lifecycle semantics
+
+The mutant must apply cleanly to the pinned repository and compile far enough to
+exercise its intended discriminator. A compile error is not evidence that the
+behavioral gate works.
+
+The corpus compounds over time. When an agent solution exposes a false-positive
+hole, the minimized repair becomes a permanent mutant. Later rubric changes
+must still kill every historical shortcut.
+
+## Conforming variants
+
+Variants test the opposite risk. They implement the public contract through a
+different internal structure: eager instead of lazy loading, helper-based
+cloning instead of inline reconstruction, a different legal ordering, or a
+different ownership pattern with the same public outcome.
+
+If a variant fails, the first question is not how to make the variant resemble
+the reference. The question is whether the test observes an undocumented
+choice. When it does, the gate is removed or rewritten.
+
+## Freshness is part of validity
+
+Tests, fixtures, descriptions, oracles, harnesses, and verifier code all affect
+the meaning of a score. Any outcome-relevant change makes historical calibration
+diagnostic rather than current.
+
+The recovery sequence is:
+
+1. regenerate and hash the exact artifacts
+2. rerun pristine and reference clean-room matrices
+3. rerun every shortcut and conforming variant
+4. replay retained historical attempts to find regressions
+5. run a fresh blind batch for a current solve rate
+
+Replay and calibration answer different questions. Replay asks whether known
+attempts still receive the same judgment. Calibration asks how often new agents
+solve the current task without prior exposure.
+
+## Contamination and publicness
+
+Public benchmarks support inspection and reproducibility, but public examples
+can enter training corpora. Contamination research shows why a high score cannot
+automatically be read as generalization. Long Horizon does not solve this
+problem. Its narrower controls are pin freshness, capability-level prior-art
+search, fresh blind batches, and explicit separation between replayed and new
+attempts.
+
+The correct conclusion is modest: adversarial validation can reduce rubric
+error. It cannot prove that the evaluated model has never seen related code or
+ideas.
+
+## Connection
+
+This method is the validation core of [[long-horizon-agent-benchmarking]]. It
+depends on careful [[failure-attribution-in-agent-evals]] so infrastructure
+crashes are not counted as mutant kills or model failures.

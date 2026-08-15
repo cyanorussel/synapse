@@ -31,7 +31,7 @@ export const siteConfig = {
   name: "Synapse",
   tagline: "A working memory for LLM engineering",
   description:
-    "Notes on retrieval, agent orchestration, protocols, AI security, and evaluation — written once, linked into a knowledge graph, and answerable with citations.",
+    "Notes on retrieval, orchestration, inference, protocols, AI security, and evaluation — written once, linked into a knowledge graph, and answerable with citations.",
   author: "Anmol Raj Verma",
   url: resolveSiteUrl(),
 } as const;

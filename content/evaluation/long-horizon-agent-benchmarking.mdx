@@ -1,0 +1,119 @@
+---
+title: "Long Horizon: Adversarial Benchmarking for Coding Agents"
+summary: "A research program for turning real software failures into reproducible, difficult-to-game evaluations of autonomous coding agents."
+type: benchmark
+status: growing
+created: 2026-08-14
+updated: 2026-08-14
+tags: [agents, benchmarking, coding-agents, evaluation, reproducibility, ai-safety]
+difficulty: 2
+confidence: high
+sources:
+  - title: "SWE-bench: Can Language Models Resolve Real-world GitHub Issues?"
+    url: "https://openreview.net/forum?id=VTF8yNQM66"
+  - title: "Introducing SWE-bench Verified"
+    url: "https://openai.com/index/introducing-swe-bench-verified/"
+  - title: "Measuring AI Ability to Complete Long Software Tasks"
+    url: "https://arxiv.org/abs/2503.14499"
+---
+
+Long Horizon is my independent research program for evaluating coding agents on
+software tasks that require sustained reasoning across unfamiliar repositories.
+The tasks begin with real public failures or missing capabilities, but they do
+not become benchmarks merely because an issue exists. Each candidate has to
+survive demand research, prior-art review, scope analysis, deterministic test
+design, clean-room execution, adversarial validation, and empirical calibration.
+
+The core question is not simply whether an agent can make a test suite green.
+It is whether the evaluation distinguishes the intended capability from
+shortcuts while accepting materially different correct implementations.
+
+This work sits near SWE-bench, which established real GitHub issues as a useful
+testbed for software-engineering agents. Long Horizon focuses on a narrower
+methodological problem: how to keep each individual task valid as agents,
+rubrics, and infrastructure change.
+
+## Evidence snapshot
+
+The following is a dated snapshot of the private research workspace on
+2026-08-14. Counts describe the state of the evidence ledger, not a claim that
+every tracked candidate is ready for public evaluation.
+
+| State | Count |
+|---|---:|
+| benchmark candidates tracked | 77 |
+| candidates with built or clean-room-verified artifacts | 38 |
+| candidates designed or beyond | 66 |
+| candidates at the ledger's byte-bound verified stage | 4 |
+
+The distinction matters. A promising design, a working reference patch, a
+locally verified artifact, and a calibrated benchmark are different research
+claims. Collapsing them into one number would make the project look larger while
+making its evidence less meaningful.
+
+## What a quest contains
+
+A built quest packages four artifacts around a pinned open-source revision:
+
+- a public problem contract
+- a test patch that observes documented outcomes
+- a multi-file reference solution
+- an offline-capable execution environment
+
+The reference solution is necessary but not authoritative. Tests are not
+allowed to require its internal structure, incidental ordering, object identity,
+or timing. This is why every quest also keeps an explicit fairness map and an
+adversarial corpus. See [[adversarial-benchmark-validation]].
+
+## Representative case: operation-local PDF resources
+
+One current case study targets a Go PDF library. The public capability is to
+create a document using an operation-local filesystem without mutating global
+font state or the caller's configuration. The hard parts are transitive resource
+lookup, error composition, file-handle lifecycle, shared configuration, and
+simultaneous calls.
+
+The current local matrix has:
+
+- five base groups passing on pristine and reference trees
+- 20 new tests failing individually on pristine code and passing with the reference
+- 28 of 28 known shortcut implementations rejected
+- two of two independently structured conforming variants accepted
+- eight historical agent attempts replayed against the current suite, with none surviving
+
+The zero-of-eight replay is not reported as a solve rate. Those attempts predate
+the current gate, so they can reveal holes or regressions but cannot measure
+current difficulty. A fresh blind batch is still required.
+
+The local evidence is also not a Docker claim. Docker, Linux, non-root execution,
+independent external adjudication, and fresh calibration remain unrun for this
+snapshot. That boundary is part of the result, not a footnote to hide.
+
+## Why fail closed
+
+Some candidates are rejected after substantial work. Common reasons include:
+
+- a public implementation or merged pull request already exposes the capability
+- the requested behavior has no deterministic public observer
+- the reference change is too shallow to support a long-horizon task
+- the baseline is broken at the selected revision
+- a fair test would need undocumented internals
+
+Rejecting these candidates is a positive outcome. A benchmark that is easy to
+author but impossible to interpret adds noise to model evaluation.
+
+## Relation to AI safety
+
+This is evaluation-infrastructure research, not a claim to have solved alignment.
+Its safety relevance is narrower: decisions about increasingly autonomous agents
+depend on measurements that are reproducible, resistant to gaming, and honest
+about uncertainty. A benchmark that confuses harness failures with reasoning
+failures, or one that rewards one hidden implementation, gives decision-makers
+the wrong evidence. See [[failure-attribution-in-agent-evals]].
+
+## Authorship and disclosure
+
+The empirical counts come from my Long Horizon evidence ledger. OpenAI Codex
+assisted with research synthesis and editing for this public note. No hidden test
+fixtures, solution patches, private agent traces, or unpublished grader details
+are reproduced here.

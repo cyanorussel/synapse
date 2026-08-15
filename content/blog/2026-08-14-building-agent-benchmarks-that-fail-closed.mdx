@@ -1,0 +1,82 @@
+---
+title: "Building Agent Benchmarks That Fail Closed"
+summary: "What Long Horizon taught me about benchmark gaming, valid alternative solutions, stale evidence, and the difference between a red test and a meaningful failure."
+type: post
+status: growing
+created: 2026-08-14
+updated: 2026-08-14
+tags: [agents, ai-safety, benchmarking, build-log, evaluation]
+difficulty: 1
+confidence: high
+sources:
+  - title: "SWE-bench: Can Language Models Resolve Real-world GitHub Issues?"
+    url: "https://openreview.net/forum?id=VTF8yNQM66"
+  - title: "Measuring AI Ability to Complete Long Software Tasks"
+    url: "https://arxiv.org/abs/2503.14499"
+---
+
+I started Long Horizon with a deceptively simple goal: turn difficult real-world
+software work into evaluations for coding agents. The hard part turned out not
+to be finding bugs or writing reference patches. It was deciding what a score
+would mean.
+
+A test suite can look rigorous and still reward a fake solution. It can also
+reject a correct solution because the author accidentally tested an internal
+choice. A ten-run batch can look impossibly hard when the sandbox failed nine
+times. A historical solve rate can look current after the rubric has changed.
+
+The project became research on evaluation validity.
+
+## The shift
+
+My first useful rule was that the reference solution is not the specification.
+It proves that one path exists. It does not prove that the test suite accepts
+every reasonable path.
+
+That led to a four-sided workflow:
+
+- pristine code must fail every new test independently
+- the reference must pass the new tests and relevant existing suites
+- coherent shortcut implementations must fail for the intended reason
+- structurally different correct implementations must pass
+
+The shortcut and variant corpora changed how I thought about tests. Instead of
+asking whether an assertion matched my implementation, I had to state which bad
+behavior it excluded and which valid freedoms it preserved.
+
+## A current example
+
+One Go task concerns operation-local PDF resources: configuration ownership,
+transitive files, font state, simultaneous calls, and error composition. The
+current local suite has twenty individually discriminating tests. It kills 28
+coherent shortcuts and accepts two deliberately different correct variants.
+
+That sounds like completion, but it is only local validity evidence. The fresh
+blind calibration batch has not run, and neither have the Docker/Linux/non-root
+gates. I can say the current rubric separates the implementations I tested. I
+cannot yet claim a current model solve rate or full platform portability.
+
+This difference is central to the project. The most dangerous benchmark claim
+is often not false; it is one step stronger than the evidence.
+
+## What I now reject
+
+Some tasks should not become benchmarks. I reject a candidate when the
+capability already has public prior art, when the only possible test depends on
+timing or hidden state, when the change is too shallow for the claimed horizon,
+or when the baseline cannot support a clean comparison.
+
+Failing closed costs output. It also makes the remaining output worth reading.
+
+## The research notes
+
+The full methodology is split into three notes:
+
+- [[long-horizon-agent-benchmarking]] describes the program and its current evidence boundary
+- [[adversarial-benchmark-validation]] explains the four-sided validation ledger
+- [[failure-attribution-in-agent-evals]] separates reasoning failures from integration, harness, and platform failures
+
+These notes publish the methodology and aggregate findings, not hidden tests or
+solutions. The empirical counts come from my dated workspace evidence. OpenAI
+Codex assisted with source discovery, synthesis, and editing; I remain
+responsible for the claims and for updating them when the evidence changes.

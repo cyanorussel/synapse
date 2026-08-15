@@ -36,9 +36,9 @@ export default function AboutPage() {
         <div className="prose mt-10">
           <p>
             This is {siteConfig.author}&rsquo;s working memory for building with language models,
-            kept in public. Retrieval, agent orchestration, protocols, evaluation, and AI security —
-            written down once as a note, linked to whatever it relates to, and left where it can be
-            found again.
+            kept in public. Retrieval, orchestration, inference, protocols, evaluation, and AI
+            security — written down once as a note, linked to whatever it relates to, and left
+            where it can be found again.
           </p>
           <p>
             It is not a blog with a tag cloud bolted on. A note is a unit of understanding: it has a
